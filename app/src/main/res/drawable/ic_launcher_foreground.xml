@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Balão de fala de manhwa em destaque branco limpo -->
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M28,31C28,26.6 31.6,23 36,23H72C76.4,23 80,26.6 80,31V61C80,65.4 76.4,69 72,69H51L37,81V69H36C31.6,69 28,65.4 28,61V31Z" />
+    <!-- Borda ciano/índigo sutil (lente de tradução) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,31C28,26.6 31.6,23 36,23H72C76.4,23 80,26.6 80,31V61C80,65.4 76.4,69 72,69H51L37,81V69H36C31.6,69 28,65.4 28,61V31Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FF38BDF8" />
+    <!-- Letra A estilizada (tradução) -->
+    <path
+        android:fillColor="#FF1E1B4B"
+        android:pathData="M49.5,35H44.5L36.5,57H41.2L42.9,52H51.1L52.8,57H57.5L49.5,35ZM44.2,48L47,39.7L49.8,48H44.2Z" />
+    <!-- Estrela/brilho ciano de tradução instantânea -->
+    <path
+        android:fillColor="#FF0284C7"
+        android:pathData="M65.5,35L67.6,41.4L74,43.5L67.6,45.6L65.5,52L63.4,45.6L57,43.5L63.4,41.4Z" />
+</vector>
