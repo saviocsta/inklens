@@ -78,6 +78,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefsRepo.update { it.copy(renderStyle = style) }
     }
 
+    fun setHideOnTouchOrScroll(enabled: Boolean) {
+        prefsRepo.update { it.copy(hideOnTouchOrScroll = enabled) }
+    }
+
     fun setAutoScroll(enabled: Boolean) {
         prefsRepo.update { it.copy(autoTranslateOnScroll = enabled) }
     }

@@ -2,12 +2,15 @@ package com.saviocsta.inklens.service
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.saviocsta.inklens.data.PreferencesRepository
@@ -51,11 +54,14 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
     private var translationOverlay: TranslationOverlayView? = null
     private var translationOverlayParams: WindowManager.LayoutParams? = null
     private var selectionOverlay: SelectionOverlayView? = null
+    private var touchWatcherView: View? = null
 
     private var activeTranslateJob: Job? = null
     private var scrollDebounceJob: Job? = null
+    private var outsideTouchCheckJob: Job? = null
 
     private var lastScreenshotTimestampMs: Long = 0L
+    private var lastScreenTouchMs: Long = 0L
     private var isInspectMode: Boolean = false
 
     override fun onServiceConnected() {
@@ -76,9 +82,11 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
                 if (prefs.floatingEnabled) {
                     bubbleController.show(prefs)
                     pipeline.warmup(prefs.sourceLanguage)
+                    syncTouchWatcher()
                 } else {
                     clearOverlayInternal()
                     dismissSelectionOverlay()
+                    removeTouchWatcher()
                     bubbleController.hide()
                 }
                 InkLensTileService.requestSync(this@InkLensAccessibilityService)
@@ -100,11 +108,25 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 // Limpa instantaneamente o texto traduzido assim que o manhwa/página começa a rolar
-                if (translationOverlay?.hasRegions() == true) {
+                if (prefs.hideOnTouchOrScroll && translationOverlay?.hasRegions() == true) {
                     clearOverlayInternal()
                 }
                 if (prefs.autoTranslateOnScroll) {
                     scheduleAutoTranslateAfterScroll(prefs.scrollDebounceMs)
+                }
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // Em navegadores (Chrome/WebView) e leitores customizados, o scroll dispara
+                // CONTENT_CHANGED enquanto a página desliza. Vinculamos ao toque recente (< 2.5s)
+                // para não reagir a anúncios ou relógio quando o usuário está lendo parado.
+                val recentlyTouched = (SystemClock.elapsedRealtime() - lastScreenTouchMs) <= RECENT_TOUCH_WINDOW_MS
+                if (recentlyTouched) {
+                    if (prefs.hideOnTouchOrScroll && translationOverlay?.hasRegions() == true) {
+                        clearOverlayInternal()
+                    }
+                    if (prefs.autoTranslateOnScroll) {
+                        scheduleAutoTranslateAfterScroll(prefs.scrollDebounceMs)
+                    }
                 }
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
@@ -126,7 +148,9 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
         instanceRef = null
 
         scrollDebounceJob?.cancel()
+        outsideTouchCheckJob?.cancel()
         activeTranslateJob?.cancel()
+        removeTouchWatcher()
         dismissSelectionOverlay()
         bubbleController.hide()
         translationOverlay?.let { v ->
@@ -265,6 +289,7 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
                     translationOverlay?.setRegions(result.regions)
                     bubbleController.updateRuntimeState(busy = false, hasOverlay = true)
                     _lastElapsedMs.value = result.elapsedMs
+                    syncTouchWatcher()
                 } else {
                     clearOverlayInternal()
                     bubbleController.updateRuntimeState(busy = false, hasOverlay = false)
@@ -398,6 +423,7 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
             bubbleController.dismissInspectCard()
         }
         bubbleController.updateRuntimeState(inspect = enabled)
+        syncTouchWatcher()
     }
 
     private fun clearOverlayInternal() {
@@ -415,6 +441,7 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
             }
         }
         bubbleController.updateRuntimeState(hasOverlay = false, inspect = false)
+        syncTouchWatcher()
     }
 
     private fun showSelectionOverlay() {
@@ -435,6 +462,7 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
             windowManager.addView(view, params)
             selectionOverlay = view
         }
+        syncTouchWatcher()
     }
 
     private fun dismissSelectionOverlay() {
@@ -442,6 +470,88 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
             runCatching { windowManager.removeView(v) }
         }
         selectionOverlay = null
+        syncTouchWatcher()
+    }
+
+    /**
+     * Mantém uma micro-janela transparente (1x1 px em 0,0) com FLAG_WATCH_OUTSIDE_TOUCH
+     * apenas quando há tradução na tela ou Auto-Scroll ativo.
+     * Isso permite detectar instantaneamente (0ms) quando o usuário encosta o dedo
+     * para rolar em QUALQUER app (Chrome, WebView, Mihon, Webtoon, etc.) sem bloquear o gesto.
+     */
+    private fun syncTouchWatcher() {
+        val prefs = prefsRepo.current
+        val shouldWatch = prefs.floatingEnabled &&
+            bubbleController.isShowing() &&
+            selectionOverlay == null &&
+            !isInspectMode &&
+            ((prefs.hideOnTouchOrScroll && translationOverlay?.hasRegions() == true) ||
+                prefs.autoTranslateOnScroll)
+
+        if (shouldWatch) {
+            if (touchWatcherView == null) {
+                val watcher = View(this).apply {
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                            onOutsideScreenTouched()
+                        }
+                        false
+                    }
+                }
+                val params = WindowManager.LayoutParams(
+                    1,
+                    1,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    x = 0
+                    y = 0
+                }
+                runCatching {
+                    windowManager.addView(watcher, params)
+                    touchWatcherView = watcher
+                }
+            }
+        } else {
+            removeTouchWatcher()
+        }
+    }
+
+    private fun removeTouchWatcher() {
+        outsideTouchCheckJob?.cancel()
+        touchWatcherView?.let { v ->
+            runCatching { windowManager.removeView(v) }
+        }
+        touchWatcherView = null
+    }
+
+    private fun onOutsideScreenTouched() {
+        lastScreenTouchMs = SystemClock.elapsedRealtime()
+        outsideTouchCheckJob?.cancel()
+        outsideTouchCheckJob = serviceScope.launch {
+            // Pequena margem (45ms) para verificar se o toque foi na própria bolha/menu do InkLens
+            delay(45L)
+            if (bubbleController.isInteractingWithOwnUi() ||
+                selectionOverlay != null ||
+                isInspectMode
+            ) {
+                return@launch
+            }
+
+            val prefs = prefsRepo.current
+            if (prefs.hideOnTouchOrScroll && translationOverlay?.hasRegions() == true) {
+                clearOverlayInternal()
+            }
+            if (prefs.autoTranslateOnScroll) {
+                scheduleAutoTranslateAfterScroll(maxOf(prefs.scrollDebounceMs, 750L))
+            }
+        }
     }
 
     private fun buildFullscreenOverlayParams(touchable: Boolean): WindowManager.LayoutParams {
@@ -472,6 +582,7 @@ class InkLensAccessibilityService : AccessibilityService(), FloatingBubbleContro
 
     companion object {
         private const val MIN_SCREENSHOT_INTERVAL_MS = 1050L
+        private const val RECENT_TOUCH_WINDOW_MS = 2500L
 
         @Volatile
         private var instanceRef: WeakReference<InkLensAccessibilityService>? = null

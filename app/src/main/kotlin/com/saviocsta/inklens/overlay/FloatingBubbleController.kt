@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -59,6 +60,8 @@ class FloatingBubbleController(
     private var isBusy = false
     private var hasTranslations = false
     private var isInspectMode = false
+    private var isBubblePressed = false
+    private var lastOwnTouchDownMs = 0L
 
     private var bubbleView: BubbleBadgeView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -69,6 +72,17 @@ class FloatingBubbleController(
     private var hideToastRunnable: Runnable? = null
 
     fun isShowing(): Boolean = bubbleView != null
+
+    /**
+     * Indica se o usuário está tocando/interagindo com a própria bolha ou menus do InkLens,
+     * evitando que o detector de toque externo oculte a tradução quando o toque for na bolha.
+     */
+    fun isInteractingWithOwnUi(): Boolean {
+        return isBubblePressed ||
+            menuContainer != null ||
+            inspectCardContainer != null ||
+            (SystemClock.elapsedRealtime() - lastOwnTouchDownMs) < 200L
+    }
 
     fun show(prefs: InkLensPreferences) {
         currentPrefs = prefs
@@ -581,6 +595,8 @@ class FloatingBubbleController(
         override fun onTouch(v: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    isBubblePressed = true
+                    lastOwnTouchDownMs = SystemClock.elapsedRealtime()
                     startX = params.x
                     startY = params.y
                     downRawX = event.rawX
@@ -607,6 +623,8 @@ class FloatingBubbleController(
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isBubblePressed = false
+                    lastOwnTouchDownMs = SystemClock.elapsedRealtime()
                     mainHandler.removeCallbacks(longPressRunnable)
                     view.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
 

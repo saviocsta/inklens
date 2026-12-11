@@ -97,6 +97,7 @@ enum class RenderStyle(val displayName: String, val description: String) {
 data class InkLensPreferences(
     val sourceLanguage: SourceLanguage = SourceLanguage.ENGLISH,
     val renderStyle: RenderStyle = RenderStyle.AUTO,
+    val hideOnTouchOrScroll: Boolean = true,
     val autoTranslateOnScroll: Boolean = false,
     val scrollDebounceMs: Long = 450L,
     val bubbleOpacity: Float = 0.78f,

@@ -246,6 +246,14 @@ fun InkLensScreen(viewModel: MainViewModel) {
                     Spacer(Modifier.height(12.dp))
 
                     SettingToggleRow(
+                        title = "Sumir tradução ao rolar ou tocar na tela",
+                        subtitle = "Remove o texto traduzido na hora em que você começa a rolar (funciona em qualquer app e navegador)",
+                        checked = state.prefs.hideOnTouchOrScroll,
+                        onCheckedChange = { viewModel.setHideOnTouchOrScroll(it) }
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+                    SettingToggleRow(
                         title = "Auto-traduzir ao parar de rolar",
                         subtitle = "Limpa ao rolar e traduz sozinho logo após parar (ótimo para webtoons)",
                         checked = state.prefs.autoTranslateOnScroll,

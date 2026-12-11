@@ -28,6 +28,7 @@ class PreferencesRepository private constructor(context: Context) {
             renderStyle = RenderStyle.fromNameOrDefault(
                 prefs.getString(KEY_RENDER_STYLE, RenderStyle.AUTO.name)
             ),
+            hideOnTouchOrScroll = prefs.getBoolean(KEY_HIDE_ON_TOUCH_OR_SCROLL, true),
             autoTranslateOnScroll = prefs.getBoolean(KEY_AUTO_SCROLL, false),
             scrollDebounceMs = prefs.getLong(KEY_SCROLL_DEBOUNCE, 450L).coerceIn(250L, 1500L),
             bubbleOpacity = prefs.getFloat(KEY_BUBBLE_OPACITY, 0.78f).coerceIn(0.25f, 1.0f),
@@ -46,6 +47,7 @@ class PreferencesRepository private constructor(context: Context) {
         prefs.edit()
             .putString(KEY_SOURCE_LANG, updated.sourceLanguage.name)
             .putString(KEY_RENDER_STYLE, updated.renderStyle.name)
+            .putBoolean(KEY_HIDE_ON_TOUCH_OR_SCROLL, updated.hideOnTouchOrScroll)
             .putBoolean(KEY_AUTO_SCROLL, updated.autoTranslateOnScroll)
             .putLong(KEY_SCROLL_DEBOUNCE, updated.scrollDebounceMs)
             .putFloat(KEY_BUBBLE_OPACITY, updated.bubbleOpacity)
@@ -62,6 +64,7 @@ class PreferencesRepository private constructor(context: Context) {
         private const val PREFS_NAME = "inklens_prefs"
         private const val KEY_SOURCE_LANG = "source_language"
         private const val KEY_RENDER_STYLE = "render_style"
+        private const val KEY_HIDE_ON_TOUCH_OR_SCROLL = "hide_on_touch_or_scroll"
         private const val KEY_AUTO_SCROLL = "auto_translate_on_scroll"
         private const val KEY_SCROLL_DEBOUNCE = "scroll_debounce_ms"
         private const val KEY_BUBBLE_OPACITY = "bubble_opacity"
